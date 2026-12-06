@@ -8,6 +8,7 @@ namespace TanamCepat.Services
 {
     public class AppDataStore
     {
+        private const string WebGlSaveKey = "TanamCepat_SaveJson";
         private readonly string _savePath;
         public TanamCepatSaveData Data { get; private set; }
         public List<VideoTutorialItem> VideoPlaylist { get; }
@@ -21,6 +22,26 @@ namespace TanamCepat.Services
 
         public void LoadOrCreateDefault()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            string webJson = PlayerPrefs.GetString(WebGlSaveKey, string.Empty);
+            if (!string.IsNullOrEmpty(webJson))
+            {
+                try
+                {
+                    var loaded = JsonUtility.FromJson<TanamCepatSaveData>(webJson);
+                    if (loaded != null && loaded.plants != null && loaded.seeds != null && loaded.schedules != null)
+                    {
+                        NormalizeLoadedDates(loaded);
+                        Data = loaded;
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[AppDataStore] Failed reading WebGL save data, resetting defaults: {ex.Message}");
+                }
+            }
+#else
             if (File.Exists(_savePath))
             {
                 try
@@ -29,17 +50,7 @@ namespace TanamCepat.Services
                     var loaded = JsonUtility.FromJson<TanamCepatSaveData>(json);
                     if (loaded != null && loaded.plants != null && loaded.seeds != null && loaded.schedules != null)
                     {
-                        string todayIso = DateTime.Today.ToString("yyyy-MM-dd");
-                        foreach (var s in loaded.seeds)
-                        {
-                            if (string.IsNullOrEmpty(s.recordedDateIso))
-                                s.recordedDateIso = todayIso;
-                        }
-                        foreach (var sc in loaded.schedules)
-                        {
-                            if (string.IsNullOrEmpty(sc.scheduleDateIso))
-                                sc.scheduleDateIso = todayIso;
-                        }
+                        NormalizeLoadedDates(loaded);
                         Data = loaded;
                         return;
                     }
@@ -49,20 +60,41 @@ namespace TanamCepat.Services
                     Debug.LogWarning($"[AppDataStore] Failed reading save file, resetting defaults: {ex.Message}");
                 }
             }
+#endif
 
             Data = CreateDefaultSaveData();
+        }
+
+        private static void NormalizeLoadedDates(TanamCepatSaveData loaded)
+        {
+            string todayIso = DateTime.Today.ToString("yyyy-MM-dd");
+            foreach (var s in loaded.seeds)
+            {
+                if (string.IsNullOrEmpty(s.recordedDateIso))
+                    s.recordedDateIso = todayIso;
+            }
+            foreach (var sc in loaded.schedules)
+            {
+                if (string.IsNullOrEmpty(sc.scheduleDateIso))
+                    sc.scheduleDateIso = todayIso;
+            }
         }
 
         public void Save()
         {
             try
             {
+                string json = JsonUtility.ToJson(Data, true);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                PlayerPrefs.SetString(WebGlSaveKey, json);
+                PlayerPrefs.Save();
+#else
                 string dir = Path.GetDirectoryName(_savePath);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                     Directory.CreateDirectory(dir);
 
-                string json = JsonUtility.ToJson(Data, true);
                 File.WriteAllText(_savePath, json);
+#endif
             }
             catch (Exception ex)
             {

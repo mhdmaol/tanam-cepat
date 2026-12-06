@@ -1233,8 +1233,8 @@ namespace TanamCepat.Editor
             boImg.type = Image.Type.Sliced;
             boImg.raycastTarget = false;
 
-            // Section Header / Materi Selanjutnya
-            CreateSectionHeader(screen.transform, "Materi Selanjutnya", null, a, out _);
+            // Section Header / Game yang Bisa Dicoba
+            CreateSectionHeader(screen.transform, "Game yang Bisa Dicoba", null, a, out _);
 
             // Up Next Card (539 x 113)
             var upNext = CreateRect("Up Next Card", screen.transform, 539, 113);
@@ -1281,9 +1281,9 @@ namespace TanamCepat.Editor
             metaVlg.childForceExpandWidth = true;
             metaVlg.childForceExpandHeight = false;
 
-            var upNextTitleTxt = CreateTmp("Up Next Title", meta.transform, "Video Tutorial Edukasi Berkebun", a.PixelBold, 23f, ColTextPrimary, TextAlignmentOptions.Left);
+            var upNextTitleTxt = CreateTmp("Up Next Title", meta.transform, "Klinik Tanaman Desa Minecraft", a.PixelBold, 23f, ColTextPrimary, TextAlignmentOptions.Left);
             upNextTitleTxt.overflowMode = TextOverflowModes.Ellipsis;
-            var upNextMetaTxt = CreateTmp("Up Next Meta", meta.transform, "Durasi 01:39 • Putar Ulang", a.MontMedium, 16, ColTextSecondary, TextAlignmentOptions.Left);
+            var upNextMetaTxt = CreateTmp("Up Next Meta", meta.transform, "5 Kasus Edukasi • Pilih Dialog & Solusi", a.MontMedium, 16, ColTextSecondary, TextAlignmentOptions.Left);
 
             var videoClip = AssetDatabase.LoadAssetAtPath<VideoClip>("Assets/Videos/animasi_minecraft_mata_kuliah_animul.mp4");
             if (videoClip == null)

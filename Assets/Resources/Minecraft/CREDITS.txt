@@ -1,0 +1,6 @@
+Open-Source Minecraft Asset Sources Used in Klinik Tanaman Desa Minecraft:
+1. MCprep Blender Addon v3.6.3 (Moo-Ack-Productions / TheDuckCow)
+   - Repository: https://github.com/Moo-Ack-Productions/MCprep
+   - Used: MCprep_resources/resourcepacks/mcprep_default textures, blocks, items, crops, particles, skins, and rig icons.
+2. PrismarineJS/minecraft-assets (1.21.9 villager plains & farmer profession skin overlays)
+   - Repository: https://github.com/PrismarineJS/minecraft-assets

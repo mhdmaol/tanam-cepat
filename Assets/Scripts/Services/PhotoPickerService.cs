@@ -8,10 +8,37 @@ namespace TanamCepat.Services
 {
     public static class PhotoPickerService
     {
+        private const string WebGlPhotoScheme = "webglphoto:";
+        private const string WebGlPhotoPrefsPrefix = "TanamCepat_Photo_";
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();
 
         public static void PickAndSavePhoto(Action<string> onPhotoSaved)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            WebGLNativeBridge.OpenPhotoPicker(bytes =>
+            {
+                if (bytes == null || bytes.Length == 0)
+                    return;
+
+                string key = $"{WebGlPhotoScheme}{Guid.NewGuid():N}";
+                Sprite sprite = CreateSpriteFromBytes(key, bytes);
+                if (sprite == null)
+                    return;
+
+                try
+                {
+                    string b64 = Convert.ToBase64String(bytes);
+                    PlayerPrefs.SetString(WebGlPhotoPrefsPrefix + key, b64);
+                    PlayerPrefs.Save();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[PhotoPickerService] Could not persist WebGL photo in PlayerPrefs: {ex.Message}");
+                }
+
+                onPhotoSaved?.Invoke(key);
+            });
+#else
             string sourcePath = OpenNativeImagePanel();
             if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath))
                 return;
@@ -34,11 +61,12 @@ namespace TanamCepat.Services
             {
                 Debug.LogError($"[PhotoPickerService] Failed copying selected photo: {ex.Message}");
             }
+#endif
         }
 
         public static Sprite LoadSpriteFromPath(string path)
         {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            if (string.IsNullOrEmpty(path))
                 return null;
 
             if (SpriteCache.TryGetValue(path, out Sprite cached) && cached != null)
@@ -46,29 +74,50 @@ namespace TanamCepat.Services
 
             try
             {
-                byte[] bytes = File.ReadAllBytes(path);
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                if (!tex.LoadImage(bytes))
+                if (path.StartsWith(WebGlPhotoScheme, StringComparison.Ordinal))
                 {
-                    UnityEngine.Object.Destroy(tex);
-                    return null;
+                    string b64 = PlayerPrefs.GetString(WebGlPhotoPrefsPrefix + path, string.Empty);
+                    if (string.IsNullOrEmpty(b64))
+                        return null;
+
+                    byte[] webBytes = Convert.FromBase64String(b64);
+                    return CreateSpriteFromBytes(path, webBytes);
                 }
 
-                tex.wrapMode = TextureWrapMode.Clamp;
-                tex.filterMode = FilterMode.Bilinear;
-                var sprite = Sprite.Create(
-                    tex,
-                    new Rect(0, 0, tex.width, tex.height),
-                    new Vector2(0.5f, 0.5f),
-                    100f);
-                SpriteCache[path] = sprite;
-                return sprite;
+                if (!File.Exists(path))
+                    return null;
+
+                byte[] bytes = File.ReadAllBytes(path);
+                return CreateSpriteFromBytes(path, bytes);
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[PhotoPickerService] Failed loading image '{path}': {ex.Message}");
                 return null;
             }
+        }
+
+        private static Sprite CreateSpriteFromBytes(string cacheKey, byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0)
+                return null;
+
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(bytes))
+            {
+                UnityEngine.Object.Destroy(tex);
+                return null;
+            }
+
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var sprite = Sprite.Create(
+                tex,
+                new Rect(0, 0, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f);
+            SpriteCache[cacheKey] = sprite;
+            return sprite;
         }
 
         private static string OpenNativeImagePanel()

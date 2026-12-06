@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TanamCepat.Game;
 using TanamCepat.Models;
 using TanamCepat.Services;
 using TMPro;
@@ -37,6 +38,7 @@ namespace TanamCepat.UI
 
         [Header("Video Asset")]
         public VideoClip videoClip;
+        public string streamingVideoFileName = "animasi_minecraft_mata_kuliah_animul.mp4";
 
         private AppDataStore _store;
         private List<VideoTutorialItem> _playlist;
@@ -59,7 +61,11 @@ namespace TanamCepat.UI
         private bool _isSeeking;
         private float _pendingSeekTime;
 
-        private bool HasRealVideo => videoClip != null && _videoPlayer != null;
+        private bool UseStreamingUrl =>
+            !string.IsNullOrEmpty(streamingVideoFileName) &&
+            (Application.platform == RuntimePlatform.WebGLPlayer || videoClip == null);
+
+        private bool HasRealVideo => _videoPlayer != null && (UseStreamingUrl || videoClip != null);
 
         private bool _fullscreenUiBuilt;
         private bool _isFullscreen;
@@ -78,6 +84,7 @@ namespace TanamCepat.UI
         private ScrubberBar _fsScrubberBar;
         private readonly List<Texture2D> _generatedTextures = new List<Texture2D>();
         private readonly List<Sprite> _generatedSprites = new List<Sprite>();
+        private MinecraftClinicGameController _clinicGame;
 
         public void Initialize(AppDataStore store)
         {
@@ -105,6 +112,7 @@ namespace TanamCepat.UI
 
             EnsureVideoEngine();
             EnsureFullscreenUi();
+            EnsureMiniGameEntryUi();
             LoadVideo(_currentIndex, _playlist[_currentIndex].initialTimeSeconds, false);
         }
 
@@ -183,6 +191,9 @@ namespace TanamCepat.UI
             if (_fsOverlayObj != null)
                 Destroy(_fsOverlayObj);
 
+            if (_clinicGame != null)
+                Destroy(_clinicGame);
+
             foreach (var sp in _generatedSprites)
             {
                 if (sp != null)
@@ -227,8 +238,7 @@ namespace TanamCepat.UI
 
                     if (_videoPlayer.isPrepared)
                     {
-                        if (_audioSource != null)
-                            _audioSource.mute = false;
+                        SetVideoMuted(false);
                         _videoPlayer.sendFrameReadyEvents = false;
                         if (Mathf.Abs((float)_videoPlayer.time - _currentTime) > 0.25f)
                         {
@@ -276,22 +286,19 @@ namespace TanamCepat.UI
         }
 
         /// <summary>
-        /// Replaces the main video in-place with the Up Next material instead of scrolling down,
-        /// or restarts playback when there is only 1 video.
+        /// Opens the interactive Minecraft Plant Clinic mini-game from the bottom card.
         /// </summary>
         public void SelectUpNextVideo()
         {
-            if (_playlist == null || _playlist.Count == 0)
-                return;
+            if (_isFullscreen)
+                ExitFullscreen();
 
-            if (_playlist.Count <= 1)
-            {
-                LoadVideo(0, 0f, true);
-                return;
-            }
+            if (_isPlaying)
+                TogglePlayPause();
 
-            int nextIndex = (_currentIndex + 1) % _playlist.Count;
-            LoadVideo(nextIndex, 0f, true);
+            EnsureMiniGameController();
+            if (_clinicGame != null)
+                _clinicGame.OpenGame();
         }
 
         public void LoadVideo(int index, float startTime, bool autoPlay)
@@ -326,8 +333,7 @@ namespace TanamCepat.UI
 
                     if (autoPlay)
                     {
-                        if (_audioSource != null)
-                            _audioSource.mute = false;
+                        SetVideoMuted(false);
                         _pauseAfterFirstFrame = false;
                         _videoPlayer.sendFrameReadyEvents = false;
                         _videoPlayer.Play();
@@ -372,22 +378,85 @@ namespace TanamCepat.UI
             if (_fsTotalTimeText != null)
                 _fsTotalTimeText.text = item.durationLabel;
 
-            if (_playlist.Count <= 1)
+            if (upNextTitleText != null)
+                upNextTitleText.text = "Klinik Tanaman Desa Minecraft";
+            if (upNextMetaText != null)
+                upNextMetaText.text = "5 Kasus Edukasi • Pilih Dialog & Solusi";
+        }
+
+        private void EnsureMiniGameEntryUi()
+        {
+            var allTexts = GetComponentsInChildren<TMP_Text>(true);
+            for (int i = 0; i < allTexts.Length; i++)
             {
-                if (upNextTitleText != null)
-                    upNextTitleText.text = item.title;
-                if (upNextMetaText != null)
-                    upNextMetaText.text = $"Durasi {item.durationLabel} • Putar Ulang";
+                if (allTexts[i] != null &&
+                    (allTexts[i].text == "Materi Selanjutnya" || allTexts[i].text == "Game yang Bisa Dicoba"))
+                {
+                    allTexts[i].text = "Game yang Bisa Dicoba";
+                }
             }
-            else
+
+            if (upNextCardButton != null)
             {
-                int upNextIdx = (_currentIndex + 1) % _playlist.Count;
-                var upNextItem = _playlist[upNextIdx];
-                if (upNextTitleText != null)
-                    upNextTitleText.text = upNextItem.title;
-                if (upNextMetaText != null)
-                    upNextMetaText.text = $"Durasi {upNextItem.durationLabel} • {upNextItem.levelLabel}";
+                Transform miniThumb = upNextCardButton.transform.Find("Mini Thumbnail");
+                if (miniThumb != null)
+                {
+                    Transform playIcon = miniThumb.Find("Play Icon");
+                    if (playIcon != null)
+                        playIcon.gameObject.SetActive(false);
+
+                    Texture2D thumbTex = Resources.Load<Texture2D>("Minecraft/mc_thumb_clinic");
+                    if (thumbTex != null && miniThumb.Find("ClinicThumb") == null)
+                    {
+                        thumbTex.filterMode = FilterMode.Point;
+                        var mask = miniThumb.GetComponent<Mask>();
+                        if (mask == null)
+                            mask = miniThumb.gameObject.AddComponent<Mask>();
+                        mask.showMaskGraphic = true;
+
+                        var thumbGo = CreateUiObject("ClinicThumb", miniThumb);
+                        StretchFull(thumbGo.GetComponent<RectTransform>());
+                        var thumbImg = thumbGo.AddComponent<Image>();
+                        var sp = Sprite.Create(thumbTex, new Rect(0, 0, thumbTex.width, thumbTex.height), new Vector2(0.5f, 0.5f), 100f);
+                        _generatedSprites.Add(sp);
+                        thumbImg.sprite = sp;
+                        thumbImg.preserveAspect = false;
+                        thumbImg.raycastTarget = false;
+                    }
+                }
             }
+
+            if (upNextTitleText != null)
+                upNextTitleText.text = "Klinik Tanaman Desa Minecraft";
+            if (upNextMetaText != null)
+                upNextMetaText.text = "5 Kasus Edukasi • Pilih Dialog & Solusi";
+        }
+
+        private void EnsureMiniGameController()
+        {
+            if (_clinicGame != null)
+                return;
+
+            Transform overlayParent = FindOverlayParent();
+            if (overlayParent == null)
+                return;
+
+            TMP_FontAsset titleFont = videoTitleText != null ? videoTitleText.font : TMP_Settings.defaultFontAsset;
+            TMP_FontAsset semiBoldFont = currentTimeText != null ? currentTimeText.font : titleFont;
+            TMP_FontAsset bodyFont = totalTimeText != null
+                ? totalTimeText.font
+                : (videoDescriptionText != null ? videoDescriptionText.font : semiBoldFont);
+
+            Sprite pillSprite = viewportDurationText != null && viewportDurationText.transform.parent != null
+                ? viewportDurationText.transform.parent.GetComponent<Image>()?.sprite
+                : null;
+            Sprite cardSprite = upNextCardButton != null
+                ? upNextCardButton.GetComponent<Image>()?.sprite
+                : null;
+            Sprite cardBorderSprite = transform.Find("Video Player Card/Card Border")?.GetComponent<Image>()?.sprite;
+
+            _clinicGame = gameObject.AddComponent<MinecraftClinicGameController>();
+            _clinicGame.Initialize(overlayParent, titleFont, semiBoldFont, bodyFont, pillSprite, cardSprite, cardBorderSprite);
         }
 
         private void RefreshPlaybackUI()
@@ -485,8 +554,8 @@ namespace TanamCepat.UI
             _videoPlayer.skipOnDrop = true;
             _videoPlayer.renderMode = VideoRenderMode.RenderTexture;
             _videoPlayer.aspectRatio = VideoAspectRatio.Stretch;
-            _videoPlayer.source = VideoSource.VideoClip;
-            _videoPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
+            _videoPlayer.source = UseStreamingUrl ? VideoSource.Url : VideoSource.VideoClip;
+            _videoPlayer.audioOutputMode = UseStreamingUrl ? VideoAudioOutputMode.Direct : VideoAudioOutputMode.AudioSource;
 
             _videoPlayer.prepareCompleted += OnVideoPrepared;
             _videoPlayer.loopPointReached += OnVideoFinished;
@@ -531,13 +600,38 @@ namespace TanamCepat.UI
             if (!gameObject.activeInHierarchy)
                 return;
 
-            _videoPlayer.clip = videoClip;
-            _videoPlayer.EnableAudioTrack(0, true);
-            _videoPlayer.SetTargetAudioSource(0, _audioSource);
+            if (UseStreamingUrl)
+            {
+                _videoPlayer.source = VideoSource.Url;
+                string basePath = Application.streamingAssetsPath.TrimEnd('/', '\\');
+                _videoPlayer.url = basePath + "/" + streamingVideoFileName;
+                _videoPlayer.audioOutputMode = VideoAudioOutputMode.Direct;
+            }
+            else
+            {
+                _videoPlayer.source = VideoSource.VideoClip;
+                _videoPlayer.clip = videoClip;
+                _videoPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
+                _videoPlayer.EnableAudioTrack(0, true);
+                _videoPlayer.SetTargetAudioSource(0, _audioSource);
+            }
 
             _isPreparing = true;
             _pauseAfterFirstFrame = !playWhenReady;
             _videoPlayer.Prepare();
+        }
+
+        private void SetVideoMuted(bool muted)
+        {
+            if (UseStreamingUrl)
+            {
+                if (_videoPlayer != null)
+                    _videoPlayer.SetDirectAudioMute(0, muted);
+            }
+            else if (_audioSource != null)
+            {
+                _audioSource.mute = muted;
+            }
         }
 
         private void OnVideoPrepared(VideoPlayer vp)
@@ -595,8 +689,7 @@ namespace TanamCepat.UI
 
             if (_wantsPlay)
             {
-                if (_audioSource != null)
-                    _audioSource.mute = false;
+                SetVideoMuted(false);
                 _isPlaying = true;
                 _pauseAfterFirstFrame = false;
                 vp.sendFrameReadyEvents = false;
@@ -605,12 +698,20 @@ namespace TanamCepat.UI
             }
             else
             {
-                if (_audioSource != null)
-                    _audioSource.mute = true;
                 _isPlaying = false;
-                _pauseAfterFirstFrame = true;
-                vp.sendFrameReadyEvents = true;
-                vp.Play();
+                if (Application.platform == RuntimePlatform.WebGLPlayer)
+                {
+                    _pauseAfterFirstFrame = false;
+                    vp.sendFrameReadyEvents = false;
+                    vp.Pause();
+                }
+                else
+                {
+                    SetVideoMuted(true);
+                    _pauseAfterFirstFrame = true;
+                    vp.sendFrameReadyEvents = true;
+                    vp.Play();
+                }
             }
 
             RefreshPlaybackUI();
@@ -625,8 +726,7 @@ namespace TanamCepat.UI
             vp.Pause();
             vp.sendFrameReadyEvents = false;
             _pauseAfterFirstFrame = false;
-            if (_audioSource != null)
-                _audioSource.mute = false;
+            SetVideoMuted(false);
             EnableVideoSurfaces(true);
             RefreshPlaybackUI();
         }
@@ -634,10 +734,9 @@ namespace TanamCepat.UI
         private void OnVideoSeekCompleted(VideoPlayer vp)
         {
             _isSeeking = false;
-            if (!_isPlaying && vp.isPrepared)
+            if (!_isPlaying && vp.isPrepared && Application.platform != RuntimePlatform.WebGLPlayer)
             {
-                if (_audioSource != null)
-                    _audioSource.mute = true;
+                SetVideoMuted(true);
                 _pauseAfterFirstFrame = true;
                 vp.sendFrameReadyEvents = true;
                 vp.Play();

@@ -127,6 +127,9 @@ namespace TanamCepat.UI
             if (!_wired)
             {
                 _wired = true;
+                WebGLNativeBridge.EnsureInitialized();
+                AttachMobileInputAdapters();
+
                 if (scrimCloseButton != null)
                     scrimCloseButton.onClick.AddListener(CloseAll);
 
@@ -174,8 +177,31 @@ namespace TanamCepat.UI
             CloseAll();
         }
 
+        private void AttachMobileInputAdapters()
+        {
+            TMP_InputField[] fields =
+            {
+                plantNameInput,
+                plantDateInput,
+                plantDescriptionInput,
+                seedNameInput,
+                seedQtyInput,
+                seedDescriptionInput,
+                scheduleNameInput,
+                scheduleTimeInput,
+                scheduleDescriptionInput,
+                detailDescriptionInput,
+                detailDateInput,
+                detailExtraInput
+            };
+
+            foreach (TMP_InputField field in fields)
+                WebGLMobileInputAdapter.Attach(field);
+        }
+
         public void CloseAll()
         {
+            WebGLNativeBridge.CloseTextInput();
             _activeDetailKind = DetailKind.None;
             _editingPlant = null;
             _editingSeed = null;

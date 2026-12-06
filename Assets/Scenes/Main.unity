@@ -29671,6 +29671,7 @@ MonoBehaviour:
   upNextTitleText: {fileID: 1511922489}
   upNextMetaText: {fileID: 1671572272}
   videoClip: {fileID: 32900000, guid: c0aa676ede8aa8e4e90ef1379ca89f1a, type: 3}
+  streamingVideoFileName: animasi_minecraft_mata_kuliah_animul.mp4
 --- !u!328 &1373267350
 VideoPlayer:
   m_ObjectHideFlags: 0
